@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {comparisonRanges,inComparisonRange,compareSalesMix} from '../app/salesComparisons.mjs';
+const m=comparisonRanges(['2026-11'],'mes');
+assert.deepEqual(m.previous,{start:'2026-10-01',end:'2026-10-31'});
+assert.deepEqual(m.year,{start:'2025-11-01',end:'2025-11-30'});
+const range=comparisonRanges(['2026-11'],'dias','2026-11-01','2026-11-26');
+assert.deepEqual(range.previous,{start:'2026-10-06',end:'2026-10-31'});
+assert.equal(comparisonRanges(['2026-11'],'dias','2026-11-26','2026-11-01'),null);
+assert(inComparisonRange('2026-11-26',range.current));
+assert(!inComparisonRange('2026-11-27',range.current));
+const current=[{brand:'GMC',unit:'Sierra'},{brand:'GMC',unit:'Sierra'},{brand:'Chevrolet',unit:'Aveo'}];
+const previous=[{brand:'GMC',unit:'Sierra'},{brand:'Chevrolet',unit:'Aveo'},{brand:'Chevrolet',unit:'Aveo'}];
+const mix=compareSalesMix(current,previous,[]);
+const sierra=mix.find(row=>row.unit==='Sierra');
+assert.equal(sierra.current,2);assert.equal(sierra.previous,1);assert.equal(sierra.change,100);assert.equal(sierra.yearChange,null);
+assert(Math.abs(sierra.mix-200/3)<0.001);assert(Math.abs(sierra.previousMix-100/3)<0.001);
+assert.equal(compareSalesMix([],[],[]).length,0);
+console.log('Comparativos de ventas: periodos, mezcla y variaciones verificados.');
