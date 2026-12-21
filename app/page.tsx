@@ -12,20 +12,21 @@ const BDC_KEY = "funnel-kpi-bdc-v1";
 const BDC_BACKUP_KEY = `${BDC_KEY}::backup`;
 const TELEMARKETING_KEY = `${BDC_KEY}::chunk::telemarketing`;
 const SALES_KEY = "funnel-kpi-sales-v1";
+const INVENTORY_KEY = "funnel-kpi-inventory-v1";
 const SALES_GZIP_PREFIX = "gzip-base64:";
 async function gzipSales(value: string) {
-  if (typeof CompressionStream === "undefined") throw new Error("Este navegador no admite la compresión requerida para importar Ventas. Actualízalo e inténtalo de nuevo.");
+  if (typeof CompressionStream === "undefined") throw new Error("Este navegador no admite la compresión requerida. Actualízalo e inténtalo de nuevo.");
   const stream = new Blob([value]).stream().pipeThrough(new CompressionStream("gzip"));
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   let binary = "";
   for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
   const result = SALES_GZIP_PREFIX + btoa(binary);
-  if (result.length > 3_800_000) throw new Error("La base de Ventas supera el tamaño seguro de envío. No se guardaron cambios; contacta al administrador.");
+  if (result.length > 3_800_000) throw new Error("La información supera el tamaño seguro de envío. No se guardaron cambios; contacta al administrador.");
   return result;
 }
 async function gunzipSales(value: string) {
   if (!value.startsWith(SALES_GZIP_PREFIX)) return value;
-  if (typeof DecompressionStream === "undefined") throw new Error("Este navegador no admite la descompresión requerida para leer Ventas.");
+  if (typeof DecompressionStream === "undefined") throw new Error("Este navegador no admite la descompresión requerida para leer la información.");
   const binary = atob(value.slice(SALES_GZIP_PREFIX.length));
   const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
   return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
@@ -57,6 +58,7 @@ function installStorageBridge(accessToken: string, profile: any, supabase: any) 
   };
   let currentAccessToken = accessToken;
   let loadedRecordIds = new Set<string>();
+  let inventoryVersion: string | null | undefined;
   const request = async (url: string, init: RequestInit = {}) => {
     const send = (token: string) => fetch(url, {
       ...init,
@@ -78,15 +80,23 @@ function installStorageBridge(accessToken: string, profile: any, supabase: any) 
   };
   const readStorageValue = async (key: string, shared: boolean) => {
     const query = new URLSearchParams({ key, scope: shared ? "shared" : "personal" });
-    if (key === SALES_KEY) query.set("transport", "gzip");
+    if (key === SALES_KEY || key === INVENTORY_KEY) query.set("transport", "gzip");
     const payload = await request(`/api/storage?${query}`);
-    if (key === SALES_KEY && typeof payload?.value === "string") payload.value = await gunzipSales(payload.value);
+    if ((key === SALES_KEY || key === INVENTORY_KEY) && typeof payload?.value === "string") payload.value = await gunzipSales(payload.value);
+    if (key === INVENTORY_KEY) {
+      const parsed=JSON.parse(payload.value);
+      if (!parsed || !Array.isArray(parsed.records) || (parsed.openingRecords != null && !Array.isArray(parsed.openingRecords))) throw new Error("El inventario almacenado tiene un formato inválido; se bloqueó su edición.");
+    }
     return payload;
   };
-  const writeStorageValue = async (key: string, value: string, shared: boolean) =>
-    request("/api/storage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value: key === SALES_KEY ? await gzipSales(value) : value, scope: shared ? "shared" : "personal" }) });
+  const writeStorageValue = async (key: string, value: string, shared: boolean) => {
+    if(key===INVENTORY_KEY&&inventoryVersion===undefined)throw new Error("Actualiza la plataforma antes de guardar el inventario.");
+    const result=await request("/api/storage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value: key === SALES_KEY || key === INVENTORY_KEY ? await gzipSales(value) : value, scope: shared ? "shared" : "personal", ...(key===INVENTORY_KEY?{expectedUpdatedAt:inventoryVersion}:{}) }) });
+    if(key===INVENTORY_KEY)inventoryVersion=result.updatedAt||null;
+    return result;
+  };
   (window as any).storage = {
-    async get(key: string, shared = true) {
+    async get(key: string, shared = true, options?: {trackInventoryVersion?:boolean}) {
       if (key === SESSION_KEY) return { value: JSON.stringify(session) };
       if (key === RECORDS_KEY) {
         const records: any[] = [];
@@ -105,6 +115,7 @@ function installStorageBridge(accessToken: string, profile: any, supabase: any) 
       }
       try {
         const payload = await readStorageValue(key, shared);
+        if(key===INVENTORY_KEY&&options?.trackInventoryVersion)inventoryVersion=payload.updatedAt||null;
         if (!isChunkedStorageKey(key)) return payload;
         const manifest = JSON.parse(payload?.value || "null");
         if (!manifest?.__chunkedStorage || !manifest.generation || !Number.isInteger(manifest.chunks)) return payload;
@@ -120,7 +131,7 @@ function installStorageBridge(accessToken: string, profile: any, supabase: any) 
         if (value.length !== manifest.length) throw new Error("La importación BDC está incompleta; vuelve a cargar el archivo");
         return { value };
       } catch (error: any) {
-        if (String(error?.message || "").includes("No encontrado")) return null;
+        if (String(error?.message || "").includes("No encontrado")) { if(key===INVENTORY_KEY&&options?.trackInventoryVersion)inventoryVersion=null; return null; }
         throw error;
       }
     },
