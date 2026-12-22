@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {latestToroInventory,matchingToroStockModel} from '../app/inventoryToro.mjs';
+const row=(vin,pool,period,observedAt,model)=>({unitId:vin,stockPool:pool,period,observedAt,model,quantity:1,inventoryOrigin:'TORO_RAW'});
+const old=row('3G1BA5AH1RS000001','CHIHUAHUA','2026-09','2026-09-01T12:00:00Z','ONIX');
+const one=row('3G1BA5AH1RS000002','CHIHUAHUA','2026-10','2026-10-20T12:00:00Z','ONIX');
+const delivered=row('3G1BA5AH1RS000003','CHIHUAHUA','2026-10','2026-10-20T12:00:00Z','S10');
+const zac=row('3G1BA5AH1RS000004','ZACATECAS','2026-10','2026-10-19T12:00:00Z','ONIX');
+const flags={complete:true,deliveries:[{vin:delivered.unitId,status:'ENTREGADA',actualDate:'2026-10-21'}]};
+const result=latestToroInventory([old,one,delivered,zac],['Juventud','Zacatecas'],flags,'2026-10-22');
+assert.deepEqual(result.rows.map(r=>r.unitId).sort(),[one.unitId,zac.unitId].sort());
+assert.equal(result.snapshots.length,2);assert.equal(result.missing.length,0);assert(result.movementsComplete);
+assert.equal(latestToroInventory([one],['Zacatecas'],{},'2026-10-22').missing[0],'ZACATECAS');
+assert.equal(matchingToroStockModel('S10 MAX',['S10']),'S10');
+assert.equal(matchingToroStockModel('AVEO',['AVEO NB','AVEO HB']),'');
+assert.equal(matchingToroStockModel('AVEO HB',['AVEO NB','AVEO HB']),'AVEO HB');
+assert.equal(matchingToroStockModel('CAPTIVA PHEV',['CAPTIVA']),'');
+console.log('Inventario actual: último corte, zonas, entregas y equivalencias verificados.');
