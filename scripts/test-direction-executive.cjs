@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const Module=require('node:module');
+const path=require('node:path');
+const swc=require('next/dist/build/swc');
+const React=require('react');
+const {renderToStaticMarkup}=require('react-dom/server');
+const filename=path.resolve('app/DirectionExecutive.jsx');
+const {code}=swc.transformSync(fs.readFileSync(filename,'utf8'),{filename,jsc:{parser:{syntax:'ecmascript',jsx:true},transform:{react:{runtime:'classic'}}},module:{type:'commonjs'}});
+const mod=new Module(filename,module);mod.filename=filename;mod.paths=Module._nodeModulePaths(path.dirname(filename));mod._compile(code,filename);
+const Component=mod.exports.default;
+const fixture={branches:[{name:'Juventud',brand:'CHEVROLET'},{name:'CHS Juventud',brand:'CHS'}],months:['2026-10'],selectedMonth:'2026-10',periodMode:'mes',manager:'todos',vendor:'todos',sales:[{date:'2026-10-08',branch:'Juventud',brand:'CHEVROLET',unit:'Onix',status:'Facturada',total:500},{date:'2026-10-09',branch:'Juventud',brand:'CHEVROLET',unit:'Onix',status:'Cancelada',total:900},{date:'2026-09-08',branch:'Juventud',brand:'CHEVROLET',unit:'Onix',status:'Facturada',total:400}],deliveries:[{branch:'Juventud',actualDate:'2026-10-10',status:'ENTREGADA'}],applications:[{date:'2026-10-03',branch:'Juventud',status:'APROBADA'}],funnel:[{month:'2026-10',sucursal:'Juventud',freshUp:3,calle:1}],bdc:[],inventoryData:{records:[]},can:{sales:true,unit:true,delivery:true,finance:true,funnel:true,bdc:false,appointments:false,inventory:false},navigate:()=>{}};
+const html=renderToStaticMarkup(React.createElement(Component,fixture));
+assert.match(html,/Dirección general/);assert.match(html,/Ventas vigentes/);assert.match(html,/\$500/);assert.doesNotMatch(html,/\$1,400/);assert.match(html,/Total TORO/);assert.match(html,/Total CHS/);assert.match(html,/Solicitudes aprobadas/);assert.doesNotMatch(html,/>Citas APV</);
+const restricted=renderToStaticMarkup(React.createElement(Component,{...fixture,can:{sales:false,unit:false,delivery:false,finance:false,funnel:false,bdc:false,appointments:false,inventory:false}}));
+assert.doesNotMatch(restricted,/>Ventas vigentes</);assert.doesNotMatch(restricted,/>Solicitudes aprobadas</);
+console.log('Dirección general: fuentes, cancelaciones, sucursales y permisos verificados.');
