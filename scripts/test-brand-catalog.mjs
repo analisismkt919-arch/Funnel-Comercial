@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {canonicalBrand,permittedBrandGroups,visibleBrandGroups} from '../app/brandCatalog.mjs';
+import brandLogosData from '../app/brandLogosData.mjs';
+import {readFileSync} from 'node:fs';
+const branches=[{name:'Juventud',brand:'CHEVROLET',type:'NUEVOS'},{name:'Usados',brand:'CHEVROLET',type:'SEMINUEVOS'},{name:'CHS',brand:'CHS',type:'NUEVOS'}];
+assert.equal(canonicalBrand('Jetour / Soueast'),'JETOUR SOUEAST');
+assert.equal(canonicalBrand('Buick'),'CHS');
+assert.deepEqual(visibleBrandGroups({role:'admin'},'MG','NUEVOS',branches),['MG']);
+for(const brand of ['CHEVROLET','MG','JETOUR SOUEAST','GAC','CHS']) assert.deepEqual(visibleBrandGroups({role:'admin'},brand,'NUEVOS',branches),[brand]);
+assert.deepEqual(visibleBrandGroups({role:'admin'},'todas','SEMINUEVOS',branches),['SEMINUEVOS']);
+assert.deepEqual(visibleBrandGroups({role:'capturista',brands:['CHS'],branches:['CHS']},'todas','NUEVOS',branches),['CHS']);
+assert.deepEqual(visibleBrandGroups({role:'capturista',brands:['CHS'],branches:['CHS']},'CHEVROLET','NUEVOS',branches),[]);
+assert.deepEqual(visibleBrandGroups({role:'capturista',brands:['CHEVROLET'],branches:['Usados']},'todas','SEMINUEVOS',branches),['SEMINUEVOS']);
+assert(!permittedBrandGroups({role:'capturista',brands:['CHS'],branches:['CHS']},branches).includes('SEMINUEVOS'));
+assert(brandLogosData.startsWith('data:image/png;base64,'));
+assert.deepEqual(Buffer.from(brandLogosData.split(',')[1],'base64'),readFileSync(new URL('../public/logos-marcas-cr3.png',import.meta.url)));
+console.log('Catálogo y visibilidad de marcas: pruebas correctas.');
